@@ -1,0 +1,74 @@
+﻿name: crm-agent-mcp
+
+x-agent-env: &agent-env
+  MONGO_URL: mongodb://mongo:27017
+  MONGO_DB: crm_agent
+  AGENT_LLM_PROVIDER: ${AGENT_LLM_PROVIDER:-mock}
+  LLM_API_KEY: ${LLM_API_KEY:-}
+  LLM_MODEL: ${LLM_MODEL:-openai/gpt-oss-20b}
+  LLM_BASE_URL: ${LLM_BASE_URL:-https://api.groq.com/openai/v1}
+  ASKDOCS_URL: ${ASKDOCS_URL:-}
+  INVOICE_API_URL: ${INVOICE_API_URL:-}
+  INVOICE_API_EMAIL: ${INVOICE_API_EMAIL:-crm-agent@example.com}
+  INVOICE_API_PASSWORD: ${INVOICE_API_PASSWORD:-crm-agent-password}
+  INVOICE_UPLOAD_DIR: /app/data/invoices
+
+services:
+  mongo:
+    image: mongo:7
+    container_name: crm-mongo
+    ports:
+      - "27019:27017"
+    volumes:
+      - mongodata:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  api:
+    build: .
+    container_name: crm-api
+    env_file:
+      - .env
+    environment:
+      <<: *agent-env
+    ports:
+      - "8012:8000"
+    volumes:
+      - ./data/invoices:/app/data/invoices
+    depends_on:
+      mongo:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+  mcp:
+    build: .
+    container_name: crm-mcp
+    env_file:
+      - .env
+    environment:
+      <<: *agent-env
+      MCP_TRANSPORT: http
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: "8022"
+    command: ["python", "-m", "crm_agent.mcp_server"]
+    ports:
+      - "8022:8022"
+    volumes:
+      - ./data/invoices:/app/data/invoices
+    depends_on:
+      mongo:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  mongodata:
+  invoiceuploads:
