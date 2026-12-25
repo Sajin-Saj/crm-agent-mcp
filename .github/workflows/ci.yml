@@ -22,7 +22,7 @@ jobs:
       - name: Unit, graph, API and MCP tests (mongomock, rubric planner)
         env:
           AGENT_LLM_PROVIDER: mock
-        run: pytest -q
+        run: python -m pytest -q
 
       - name: 24-scenario evaluation gate (rubric planner, no external services)
         run: python -m evals.run_eval --out evals/results/ci_eval_report.json --min-success 0.95
